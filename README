@@ -1,3 +1,5 @@
-n11
+n11 - unstable
+
+jmpを使うことで、callを使わずに関数を実行でき、大きい末尾再帰をしてもスタックオーバーフローしない。
 
 Licensed under the Boost Software License 1.0
