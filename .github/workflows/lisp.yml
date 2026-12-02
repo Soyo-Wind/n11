@@ -15,4 +15,4 @@ jobs:
     - name: build
       run: gcc lisp.c -o lisp -Wall -Wextra -O2 -march=native -std=c11 -DRJ_ENABLE_MUSTTAIL
     - name: run
-      run: cat test/fizzbuzz.lisp | ./lisp
+      run: cat test/Fizzbuzz.lisp | ./lisp
