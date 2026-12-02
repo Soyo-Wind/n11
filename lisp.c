@@ -124,8 +124,7 @@ static inline bool is_ephemeral(cell_t* c) {
     return c >= &g_cells[g_eval_base] && c < &g_cells[g_cell_ptr];
 }
 
-/* どんな循環・共有グラフでも1セル1回しかコピーしない完全版 */
-static cell_t* copy_to_evac(cell_t* c) {
+static inline cell_t* evacute(cell_t* c) {
     if (!c || !is_ephemeral(c)) return c;
 
     /* すでに避難済みならその転送先を即座に返す */
@@ -141,45 +140,40 @@ static cell_t* copy_to_evac(cell_t* c) {
     cell_t* dst = &g_evac[g_evac_ptr++];
     dst->type = c->type;
     dst->forward = NULL;
-    c->forward = dst; /* ★ 子を辿る前に自分の転送先を確定（循環参照対策） */
-
-    switch (c->type) {
-        case CELL_INT:
-            dst->as.num = c->as.num;
-            break;
-        case CELL_SYM:
-            dst->as.sym = c->as.sym;
-            break;
-        case CELL_CONS:
-            dst->as.pair.car = copy_to_evac(c->as.pair.car);
-            dst->as.pair.cdr = copy_to_evac(c->as.pair.cdr);
-            break;
-        case CELL_LAMBDA:
-            dst->as.lam.params = copy_to_evac(c->as.lam.params);
-            dst->as.lam.body   = copy_to_evac(c->as.lam.body);
-            dst->as.lam.env    = copy_to_evac(c->as.lam.env);
-            break;
-        default:
-            break;
-    }
+    dst->as = c->as;
+    c->forward = dst;
     return dst;
 }
 
-/* 継続スタック全体 + 現在のレジスタ(fn, args)をルートにして完全回収 */
+static size_t g_gc_count = 0;
 static void collect_garbage(rj_cont_t* k, cell_t** fn_root, cell_t** args_root) {
+    g_gc_count++;
     g_evac_ptr = 0;
+    size_t scan_idx = 0;
 
     /* 1. 現在の実行中の fn と args を避難 */
-    if (fn_root)   *fn_root   = copy_to_evac(*fn_root);
-    if (args_root) *args_root = copy_to_evac(*args_root);
+    if (fn_root)   *fn_root   = evacute(*fn_root);
+    if (args_root) *args_root = evacute(*args_root);
 
     /* 2. 継続スタック(g_kstack)上の全フレームが持つセルもすべて避難 */
     for (rj_cont_t* cur = k; cur != NULL; cur = cur->prev) {
         if (cur->data != 0) {
             frame_data_t* fd = RJ_AS(frame_data_t*, cur->data);
-            fd->data1 = copy_to_evac(fd->data1);
-            fd->data2 = copy_to_evac(fd->data2);
-            fd->env   = copy_to_evac(fd->env);
+            fd->data1 = evacute(fd->data1);
+            fd->data2 = evacute(fd->data2);
+            fd->env   = evacute(fd->env);
+        }
+    }
+
+    while (scan_idx < g_evac_ptr) {
+        cell_t* cur = &g_evac[scan_idx++];
+        if (cur->type == CELL_CONS) {
+            cur->as.pair.car = evacuate_one(cur->as.pair.car);
+            cur->as.pair.cdr = evacuate_one(cur->as.pair.cdr);
+        } else if (cur->type == CELL_LAMBDA) {
+            cur->as.lam.params = evacuate_one(cur->as.lam.params);
+            cur->as.lam.body   = evacuate_one(cur->as.lam.body);
+            cur->as.lam.env    = evacuate_one(cur->as.lam.env);
         }
     }
 
@@ -288,6 +282,21 @@ static cell_t* parse_expr(const char** p) {
         _ctx->env  = (next_env);                                           \
         _ctx->cont = (next_cont);                                          \
         RJ_JUMP_WIPE(rj_func(lisp_eval), RJ_PTR(_ctx), &g_pp);             \
+    } while (0)
+
+/* lisp_apply へフレームを積まずに直接ジャンプ */
+#define JUMP_APPLY(target_fn, target_args, next_cont)                      \
+    do {                                                                   \
+        eval_ctx_t* _ctx = (eval_ctx_t*)rj_pingpong_alloc(                 \
+            &g_pp, sizeof(eval_ctx_t));                                    \
+        if (!_ctx) {                                                       \
+            fprintf(stderr, "Ping-pong arena allocation failed\n");        \
+            exit(1);                                                       \
+        }                                                                  \
+        _ctx->expr = (target_fn);                                          \
+        _ctx->env  = (target_args);                                        \
+        _ctx->cont = (next_cont);                                          \
+        RJ_JUMP_WIPE(rj_func(lisp_apply), RJ_PTR(_ctx), &g_pp);            \
     } while (0)
 
 static inline rj_cont_t* push_frame(rj_fn_t next_fn, rj_cont_t* prev, cell_t* d1, cell_t* d2, cell_t* env) {
@@ -406,8 +415,7 @@ rj_word_t k_eval_fn(rj_word_t fn_val, rj_word_t cont_w) {
     frame_data_t fd = pop_frame(&k);
 
     if (fd.data1 == NIL) {
-        rj_cont_t* app_k = push_frame(lisp_apply, k, fn, NIL, fd.env);
-        RETURN_VAL(NIL, app_k);
+        JUMP_APPLY(fn, NIL, k);
     }
 
     rj_cont_t* next_k = push_frame(k_eval_args, k, cons(fn, NIL), cdr(fd.data1), fd.env);
@@ -435,16 +443,15 @@ rj_word_t k_eval_args(rj_word_t arg_val, rj_word_t cont_w) {
         evaled = cdr(evaled);
     }
 
-    rj_cont_t* app_k = push_frame(lisp_apply, k, fn, args, fd.env);
-    RETURN_VAL(NIL, app_k);
+    JUMP_APPLY(fn, args, k);
 }
 
-rj_word_t lisp_apply(rj_word_t unused, rj_word_t cont_w) {
-    (void)unused;
-    rj_cont_t* k = RJ_AS(rj_cont_t*, cont_w);
-    frame_data_t fd = pop_frame(&k);
-    cell_t* fn   = fd.data1;
-    cell_t* args = fd.data2;
+rj_word_t lisp_apply(rj_word_t arg1, rj_word_t arg2) {
+    (void)arg2;
+    rj_cont_t* ctx = RJ_AS(rj_cont_t*, arg1);
+    cell_t* fn   = ctx->expr;
+    cell_t* args = ctx->env;
+    rj_cont_t* k = ctx->cont;
 
     if (fn->type == CELL_SYM) {
         const char* s = fn->as.sym;
@@ -593,7 +600,7 @@ int main(void) {
         return 1;
     }
     print_cell(run_lisp(prog));
-    printf(" (cells used %zu)\n", g_cell_ptr);
+    printf(" (cells used %zu, base %zu, gc %zu)\n", g_cell_ptr, g_eval_base, g_gc_count);
     free(prog);
     free(g_fpool);
     rj_stack_free(&g_kstack);
