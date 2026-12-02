@@ -448,7 +448,7 @@ rj_word_t k_eval_args(rj_word_t arg_val, rj_word_t cont_w) {
 
 rj_word_t lisp_apply(rj_word_t arg1, rj_word_t arg2) {
     (void)arg2;
-    rj_cont_t* ctx = RJ_AS(eval_ctx_t*, arg1);
+    eval_ctx_t* ctx = RJ_AS(eval_ctx_t*, arg1);
     cell_t* fn   = ctx->expr;
     cell_t* args = ctx->env;
     rj_cont_t* k = ctx->cont;
