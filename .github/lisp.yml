@@ -1,0 +1,19 @@
+name: Lisp Test
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: build
+      run: gcc lisp.c -o lisp -Wall -Wextra -O2 -march=native -std=c11 -DRJ_ENABLE_MUSTTAIL
+    - name: run
+      run: ./lisp
