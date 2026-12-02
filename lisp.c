@@ -168,12 +168,12 @@ static void collect_garbage(rj_cont_t* k, cell_t** fn_root, cell_t** args_root) 
     while (scan_idx < g_evac_ptr) {
         cell_t* cur = &g_evac[scan_idx++];
         if (cur->type == CELL_CONS) {
-            cur->as.pair.car = evacuate(cur->as.pair.car);
-            cur->as.pair.cdr = evacuate(cur->as.pair.cdr);
+            cur->as.pair.car = evacute(cur->as.pair.car);
+            cur->as.pair.cdr = evacute(cur->as.pair.cdr);
         } else if (cur->type == CELL_LAMBDA) {
-            cur->as.lam.params = evacuate(cur->as.lam.params);
-            cur->as.lam.body   = evacuate(cur->as.lam.body);
-            cur->as.lam.env    = evacuate(cur->as.lam.env);
+            cur->as.lam.params = evacute(cur->as.lam.params);
+            cur->as.lam.body   = evacute(cur->as.lam.body);
+            cur->as.lam.env    = evacute(cur->as.lam.env);
         }
     }
 
@@ -448,7 +448,7 @@ rj_word_t k_eval_args(rj_word_t arg_val, rj_word_t cont_w) {
 
 rj_word_t lisp_apply(rj_word_t arg1, rj_word_t arg2) {
     (void)arg2;
-    rj_cont_t* ctx = RJ_AS(rj_cont_t*, arg1);
+    rj_cont_t* ctx = RJ_AS(eval_ctx_t*, arg1);
     cell_t* fn   = ctx->expr;
     cell_t* args = ctx->env;
     rj_cont_t* k = ctx->cont;
