@@ -552,7 +552,7 @@ int main(void) {
 
     size_t len = 0;
     char *prog = read_stdin_all(&len);
-    if (!data) {
+    if (!prog) {
         perror("read_stdin_all");
         return 1;
     }
