@@ -506,6 +506,41 @@ static cell_t* run_lisp(const char* code) {
     return RJ_AS(cell_t*, res);
 }
 
+char *read_stdin_all(size_t *out_len) {
+    size_t cap = 4096;
+    size_t len = 0;
+    char *buf = malloc(cap);
+    if (!buf) return NULL;
+
+    for (;;) {
+        if (len + 1 >= cap) {
+            size_t new_cap = cap * 2;
+            char *tmp = realloc(buf, new_cap);
+            if (!tmp) {
+                free(buf);
+                return NULL;
+            }
+            buf = tmp;
+            cap = new_cap;
+        }
+
+        size_t n = fread(buf + len, 1, cap - len - 1, stdin);
+        len += n;
+
+        if (n == 0) {
+            if (ferror(stdin)) {
+                free(buf);
+                return NULL;
+            }
+            break; // EOF
+        }
+    }
+
+    buf[len] = '\0';
+    if (out_len) *out_len = len;
+    return buf;
+}
+
 int main(void) {
     NIL = alloc_cell(CELL_NIL);
     T_SYM = alloc_cell(CELL_SYM);
@@ -515,31 +550,15 @@ int main(void) {
     rj_stack_init(&g_kstack, 1024 * 1024 * 16);
     g_fpool = (uint8_t*)malloc(1024 * 1024 * 16);
 
-    /* テスト1: 1000万回（前回の10倍！）の末尾再帰ループでもセル消費が増えない */
-    const char* prog1 =
-        "((label loop (lambda (n acc)"
-        "   (if (eq n 0)"
-        "       acc"
-        "       (loop (- n 1) (+ acc n)))))"
-        " 10000000 0)";
-
-    printf("1..10000000 sum = ");
-    print_cell(run_lisp(prog1));
-    int now = g_cell_ptr;
-    printf(" (cells used: %zu)\n", g_cell_ptr);
-
-    /* テスト2: リスト反転 */
-    const char* prog2 =
-        "((label rev (lambda (lst acc)"
-        "   (if (atom lst)"
-        "       acc"
-        "       (rev (cdr lst) (cons (car lst) acc)))))"
-        " '(a b c d e) nil)";
-
-    printf("reverse        = ");
-    print_cell(run_lisp(prog2));
-    printf(" (cells used: %zu)\n", g_cell_ptr-now);
-
+    size_t len = 0;
+    char *prog = read_stdin_all(&len);
+    if (!data) {
+        perror("read_stdin_all");
+        return 1;
+    }
+    print_cell(run_lisp(prog));
+    printf(" (cells used %zu)\n", g_cell_ptr);
+    free(data);
     free(g_fpool);
     rj_stack_free(&g_kstack);
     return 0;
