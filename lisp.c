@@ -558,7 +558,7 @@ int main(void) {
     }
     print_cell(run_lisp(prog));
     printf(" (cells used %zu)\n", g_cell_ptr);
-    free(data);
+    free(prog);
     free(g_fpool);
     rj_stack_free(&g_kstack);
     return 0;
