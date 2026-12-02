@@ -53,13 +53,15 @@ typedef struct {
     cell_t* env;
 } frame_data_t;
 
+#define FPOOL_SIZE (1024 * 1024 * 16)
 static uint8_t* g_fpool = NULL;
 static size_t   g_foffset = 0;
 
 /* TCO時の生存セル避難用バッファ（To-Space） */
-#define EVAC_CELLS 65536
+#define EVAC_CELLS MAX_CELLS
 static cell_t g_evac[EVAC_CELLS];
 static size_t g_evac_ptr = 0;
+static size_t g_gc_threshold = 4096;
 
 static cell_t* NIL;
 static cell_t* T_SYM;
@@ -131,6 +133,11 @@ static cell_t* copy_to_evac(cell_t* c) {
         return c->forward;
     }
 
+    if (g_evac_ptr >= EVAC_CELLS) {
+        fprintf(stderr, "GC evacuation buffer overflow\n");
+        exit(1);
+    }
+
     cell_t* dst = &g_evac[g_evac_ptr++];
     dst->type = c->type;
     dst->forward = NULL;
@@ -178,6 +185,7 @@ static void collect_garbage(rj_cont_t* k, cell_t** fn_root, cell_t** args_root) 
 
     size_t count = g_evac_ptr;
     g_cell_ptr = g_eval_base; /* ヒープを一気に巻き戻す */
+    g_gc_threshold = (count + 4096 < MAX_CELLS - g_eval_base) ? (count + 4096) : (MAX_CELLS - g_eval_base);
     if (count == 0) return;
 
     ptrdiff_t delta = &g_cells[g_eval_base] - &g_evac[0];
@@ -272,6 +280,10 @@ static cell_t* parse_expr(const char** p) {
     do {                                                                   \
         eval_ctx_t* _ctx = (eval_ctx_t*)rj_pingpong_alloc(                 \
             &g_pp, sizeof(eval_ctx_t));                                    \
+            if (!_ctx) {                                                   \
+                fprintf(stderr, "Ping-pong arena allocation failed\n");    \
+                exit(1);                                                   \
+            }                                                              \
         _ctx->expr = (next_expr);                                          \
         _ctx->env  = (next_env);                                           \
         _ctx->cont = (next_cont);                                          \
@@ -279,16 +291,29 @@ static cell_t* parse_expr(const char** p) {
     } while (0)
 
 static inline rj_cont_t* push_frame(rj_fn_t next_fn, rj_cont_t* prev, cell_t* d1, cell_t* d2, cell_t* env) {
+    if (!g_fpool || g_foffset + sizeof(frame_data_t) > FPOOL_SIZE) {
+        fprintf(stderr, "Frame pool overflow\n");
+        exit(1);
+    }
     frame_data_t* fd = (frame_data_t*)(g_fpool + g_foffset);
     g_foffset += sizeof(frame_data_t);
     fd->data1 = d1;
     fd->data2 = d2;
     fd->env   = env;
-    return rj_cont_push(&g_kstack, next_fn, prev, RJ_PTR(fd));
+    rj_cont_t* k = rj_cont_push(&g_kstack, next_fn, prev, RJ_PTR(fd));
+    if (!k) {
+        fprintf(stderr, "Continuation stack overflow\n");
+        exit(1);
+    }
+    return k;
 }
 
 static inline frame_data_t pop_frame(rj_cont_t** cont) {
     rj_cont_t* cur = *cont;
+    if (!cur || g_foffset < sizeof(frame_data_t)) {
+        fprintf(stderr, "Frame pool underflow\n");
+        exit(1);
+    }
     frame_data_t fd = *RJ_AS(frame_data_t*, cur->data);
     g_foffset -= sizeof(frame_data_t);
     *cont = rj_cont_pop(&g_kstack, cur);
@@ -436,14 +461,21 @@ rj_word_t lisp_apply(rj_word_t unused, rj_word_t cont_w) {
                       (a1->type == CELL_SYM && a2->type == CELL_SYM && strcmp(a1->as.sym, a2->as.sym) == 0);
             RETURN_VAL(eq ? T_SYM : NIL, k);
         }
-        if (strcmp(s, "+") == 0)    RETURN_VAL(make_int(a1->as.num + a2->as.num), k);
-        if (strcmp(s, "-") == 0)    RETURN_VAL(make_int(a1->as.num - a2->as.num), k);
-        if (strcmp(s, "*") == 0)    RETURN_VAL(make_int(a1->as.num * a2->as.num), k);
+        if (strcmp(s, "+") == 0 || strcmp(s, "-") == 0 || strcmp(s, "*") == 0) {
+            if (a1->type != CELL_INT || a2->type != CELL_INT) {
+                fprintf(stderr, "Type error: '%s' expects integers\n", s);
+                exit(1);
+            }
+            int64_t r = 0;
+            if (s[0] == '+')      r = a1->as.num + a2->as.num;
+            else if (s[0] == '-') r = a1->as.num - a2->as.num;
+            else                  r = a1->as.num * a2->as.num;
+            RETURN_VAL(make_int(r), k);
+        }
     }
 
     if (fn->type == CELL_LAMBDA) {
-        /* どんな再帰の深さ・どんなループでも、4096セル溜まった瞬間にゴミを全消去 */
-        if ((g_cell_ptr - g_eval_base) > 4096) {
+        if ((g_cell_ptr - g_eval_base) > g_gc_threshold) {
             collect_garbage(k, &fn, &args);
         }
 
@@ -492,15 +524,19 @@ static cell_t* run_lisp(const char* code) {
 
     /* パース完了時点をウォーターマークとして記録（プログラムコード自体は保護） */
     g_eval_base = g_cell_ptr;
+    g_gc_threshold = 4096;
 
     rj_pingpong_reset(&g_pp);
     rj_cont_t* halt_k = rj_cont_push(&g_kstack, k_halt, NULL, 0);
 
     eval_ctx_t* init_ctx = (eval_ctx_t*)rj_pingpong_alloc(&g_pp, sizeof(eval_ctx_t));
+    if (!init_ctx) {
+        fprintf(stderr, "Failed to allocate initial context\n");
+        exit(1);
+    }
     init_ctx->expr = expr;
     init_ctx->env  = NIL;
     init_ctx->cont = halt_k;
-    rj_pingpong_swap(&g_pp);
 
     rj_word_t res = lisp_eval(RJ_PTR(init_ctx), RJ_PTR(&g_pp));
     return RJ_AS(cell_t*, res);
@@ -548,7 +584,7 @@ int main(void) {
 
     rj_pingpong_init(&g_pp);
     rj_stack_init(&g_kstack, 1024 * 1024 * 16);
-    g_fpool = (uint8_t*)malloc(1024 * 1024 * 16);
+    g_fpool = (uint8_t*)malloc(FPOOL_SIZE);
 
     size_t len = 0;
     char *prog = read_stdin_all(&len);
