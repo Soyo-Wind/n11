@@ -18,7 +18,7 @@ jobs:
       run: |
         gcc lisp.c -o lisp -std=c11 \
         -Wall -Wextra \
-        -O0 -march=native -DRJ_ENABLE_MUSTTAIL
+        -DRJ_ENABLE_MUSTTAIL
     - name: run
       run: cat test/Iroiro.lisp | ./lisp
     - name: check instruction
