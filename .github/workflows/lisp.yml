@@ -2,9 +2,13 @@ name: Lisp Test
 
 on:
   push:
-    branches: [ "main" ]
+    branches: 
+      - main
+      - dev
   pull_request:
-    branches: [ "main" ]
+    branches:
+      - main
+      - dev
 
 jobs:
   lisp:
@@ -17,6 +21,6 @@ jobs:
     - name: run
       run: cat test/Iroiro.lisp | ./lisp
     - name: check call
-      run: objdump -d --no-show-raw-insn ./target | grep -E '^\s*[0-9a-f]+:\s+call' | wc -l
+      run: objdump -d --no-show-raw-insn ./lisp | grep -E '^\s*[0-9a-f]+:\s+call' | wc -l
     - name: check jmp
-      run: objdump -d --no-show-raw-insn ./target | grep -E '^\s*[0-9a-f]+:\s+jmp' | wc -l
+      run: objdump -d --no-show-raw-insn ./lisp | grep -E '^\s*[0-9a-f]+:\s+jmp' | wc -l
