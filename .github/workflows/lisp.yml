@@ -2,12 +2,11 @@ name: Lisp Test
 
 on:
   push:
-    branches: 
-      - main
+    branches:
       - dev
   pull_request:
     branches:
-      - dev
+      - main
 
 jobs:
   lisp:
