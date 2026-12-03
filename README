@@ -1,5 +1,7 @@
 n11 - unstable
 
-jmpを使うことで、callを使わずに関数を実行でき、大きい末尾再帰をしてもスタックオーバーフローしない。
+ジャンプ命令を使うことで、callを使わずに関数を実行でき、大きい末尾再帰をしてもスタックオーバーフローしない。
+
+AI使ってます。
 
 Licensed under the Boost Software License 1.0
