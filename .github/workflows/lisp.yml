@@ -16,3 +16,7 @@ jobs:
       run: gcc lisp.c -o lisp -Wall -Wextra -O2 -march=native -std=c11 -DRJ_ENABLE_MUSTTAIL
     - name: run
       run: cat test/Iroiro.lisp | ./lisp
+    - name: check call
+      run: objdump -d --no-show-raw-insn ./target | grep -E '^\s*[0-9a-f]+:\s+call' | wc -l
+    - name: check jmp
+      run: objdump -d --no-show-raw-insn ./target | grep -E '^\s*[0-9a-f]+:\s+jmp' | wc -l
