@@ -18,8 +18,8 @@ jobs:
     - uses: actions/checkout@v6
     - name: build
       run: |
-        gcc lisp.c -o lisp -std=c11
-        -Wall -Wextra
+        gcc lisp.c -o lisp -std=c11 \
+        -Wall -Wextra \
         -O2 -march=native -DRJ_ENABLE_MUSTTAIL
     - name: run
       run: cat test/Iroiro.lisp | ./lisp
