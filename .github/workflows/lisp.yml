@@ -19,8 +19,14 @@ jobs:
         gcc lisp.c -o lisp -std=c11 \
         -Wall -Wextra \
         -O2 -march=native -DRJ_ENABLE_MUSTTAIL
-    - name: run
-      run: cat test/Iroiro.lisp | ./lisp
+    - name: test
+      run: |
+        echo "-> ACK"
+        cat test/Ack.lisp | ./lisp
+        echo "-> GC"
+        cat test/GC.lisp | ./lisp
+        echo "-> Liveset"
+        cat test/Liveset.lisp | ./lisp
     - name: check instruction
       run: |
         objdump -d --no-show-raw-insn ./lisp \
