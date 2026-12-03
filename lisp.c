@@ -155,7 +155,7 @@ static inline bool is_ephemeral(cell_t* c) {
     return c >= &g_cells[g_eval_base] && c < &g_cells[g_cell_ptr];
 }
 
-static inline cell_t* evacute(cell_t* c) {
+static inline cell_t* evacuate(cell_t* c) {
     if (!c || !is_ephemeral(c)) return c;
 
     /* すでに避難済みならその転送先を即座に返す */
@@ -183,35 +183,35 @@ static void collect_garbage(rj_cont_t* k, cell_t** fn_root, cell_t** args_root) 
     size_t scan_idx = 0;
 
     /* 1. 現在の実行中の fn と args を避難 */
-    if (fn_root)   *fn_root   = evacute(*fn_root);
-    if (args_root) *args_root = evacute(*args_root);
+    if (fn_root)   *fn_root   = evacuate(*fn_root);
+    if (args_root) *args_root = evacuate(*args_root);
 
     /* 2. 継続スタック(g_kstack)上の全フレームが持つセルもすべて避難 */
     for (rj_cont_t* cur = k; cur != NULL; cur = cur->prev) {
         if (cur->data != 0) {
             frame_data_t* fd = RJ_AS(frame_data_t*, cur->data);
-            fd->data1 = evacute(fd->data1);
-            fd->data2 = evacute(fd->data2);
-            fd->env   = evacute(fd->env);
+            fd->data1 = evacuate(fd->data1);
+            fd->data2 = evacuate(fd->data2);
+            fd->env   = evacuate(fd->env);
         }
     }
 
     /* 2.5 評価中に作られたキャッシュ済み整数セルも避難 */
     for (int i = 0; i <= SMALL_INT_MAX - SMALL_INT_MIN; i++) {
         if (g_small_ints[i]) {
-            g_small_ints[i] = evacute(g_small_ints[i]);
+            g_small_ints[i] = evacuate(g_small_ints[i]);
         }
     }
 
     while (scan_idx < g_evac_ptr) {
         cell_t* cur = &g_evac[scan_idx++];
         if (cur->type == CELL_CONS) {
-            cur->as.pair.car = evacute(cur->as.pair.car);
-            cur->as.pair.cdr = evacute(cur->as.pair.cdr);
+            cur->as.pair.car = evacuate(cur->as.pair.car);
+            cur->as.pair.cdr = evacuate(cur->as.pair.cdr);
         } else if (cur->type == CELL_LAMBDA) {
-            cur->as.lam.params = evacute(cur->as.lam.params);
-            cur->as.lam.body   = evacute(cur->as.lam.body);
-            cur->as.lam.env    = evacute(cur->as.lam.env);
+            cur->as.lam.params = evacuate(cur->as.lam.params);
+            cur->as.lam.body   = evacuate(cur->as.lam.body);
+            cur->as.lam.env    = evacuate(cur->as.lam.env);
         }
     }
 
