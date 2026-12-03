@@ -66,6 +66,16 @@ static size_t g_gc_threshold = 4096;
 static cell_t* NIL;
 static cell_t* T_SYM;
 
+/* シンボルインターンテーブル（登場したものだけ共有） */
+#define MAX_SYMBOLS 512
+static cell_t* g_sym_table[MAX_SYMBOLS];
+static size_t  g_sym_count = 0;
+
+/* 小さな整数キャッシュ（0〜255、必要な分だけ確保） */
+#define SMALL_INT_MIN 0
+#define SMALL_INT_MAX 255
+static cell_t* g_small_ints[SMALL_INT_MAX - SMALL_INT_MIN + 1];
+
 static inline cell_t* alloc_cell(cell_type_t type) {
     if (g_cell_ptr >= MAX_CELLS) {
         fprintf(stderr, "Out of cell memory\n");
@@ -78,6 +88,14 @@ static inline cell_t* alloc_cell(cell_type_t type) {
 }
 
 static inline cell_t* make_int(int64_t n) {
+    if (n >= SMALL_INT_MIN && n <= SMALL_INT_MAX) {
+        cell_t* cached = g_small_ints[n - SMALL_INT_MIN];
+        if (cached) return cached;
+        cell_t* c = alloc_cell(CELL_INT);
+        c->as.num = n;
+        g_small_ints[n - SMALL_INT_MIN] = c;
+        return c;
+    }
     cell_t* c = alloc_cell(CELL_INT);
     c->as.num = n;
     return c;
@@ -93,8 +111,21 @@ static char* rj_strdup(const char* s) {
 static cell_t* make_sym(const char* s) {
     if (strcmp(s, "nil") == 0) return NIL;
     if (strcmp(s, "t") == 0) return T_SYM;
+
+    for (size_t i = 0; i < g_sym_count; i++) {
+        if (strcmp(g_sym_table[i]->as.sym, s) == 0) {
+            return g_sym_table[i];
+        }
+    }
+
+    if (g_sym_count >= MAX_SYMBOLS) {
+        fprintf(stderr, "Symbol table overflow\n");
+        exit(1);
+    }
+    
     cell_t* c = alloc_cell(CELL_SYM);
     c->as.sym = rj_strdup(s);
+    g_sym_table[g_sym_count++] = c;
     return c;
 }
 
@@ -165,6 +196,13 @@ static void collect_garbage(rj_cont_t* k, cell_t** fn_root, cell_t** args_root) 
         }
     }
 
+    /* 2.5 評価中に作られたキャッシュ済み整数セルも避難 */
+    for (int i = 0; i <= SMALL_INT_MAX - SMALL_INT_MIN; i++) {
+        if (g_small_ints[i]) {
+            g_small_ints[i] = evacute(g_small_ints[i]);
+        }
+    }
+
     while (scan_idx < g_evac_ptr) {
         cell_t* cur = &g_evac[scan_idx++];
         if (cur->type == CELL_CONS) {
@@ -216,6 +254,12 @@ static void collect_garbage(rj_cont_t* k, cell_t** fn_root, cell_t** args_root) 
             if (fd->data1 >= &g_evac[0] && fd->data1 < &g_evac[count]) fd->data1 += delta;
             if (fd->data2 >= &g_evac[0] && fd->data2 < &g_evac[count]) fd->data2 += delta;
             if (fd->env   >= &g_evac[0] && fd->env   < &g_evac[count]) fd->env   += delta;
+        }
+    }
+
+    for (int i = 0; i <= SMALL_INT_MAX - SMALL_INT_MIN; i++) {
+        if (g_small_ints[i] >= &g_evac[0] && g_small_ints[i] < &g_evac[count]) {
+            g_small_ints[i] += delta;
         }
     }
 }
