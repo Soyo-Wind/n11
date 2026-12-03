@@ -2,12 +2,11 @@ name: Lisp Test
 
 on:
   push:
-    branches: 
-      - main
+    branches:
       - dev
   pull_request:
     branches:
-      - dev
+      - main
 
 jobs:
   lisp:
@@ -19,7 +18,7 @@ jobs:
       run: |
         gcc lisp.c -o lisp -std=c11 \
         -Wall -Wextra \
-        -O2 -march=native -DRJ_ENABLE_MUSTTAIL
+        -O0 -march=native -DRJ_ENABLE_MUSTTAIL
     - name: run
       run: cat test/Iroiro.lisp | ./lisp
     - name: check instruction
