@@ -16,7 +16,7 @@ jobs:
     - uses: actions/checkout@v6
     - name: build
       run: |
-        clang lisp.c -o lisp -std=c11 \
+        gcc lisp.c -o lisp -std=c11 \
         -Wall -Wextra \
         -O2 -march=native -DRJ_ENABLE_MUSTTAIL
     - name: run
