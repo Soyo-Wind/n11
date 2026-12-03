@@ -25,6 +25,6 @@ jobs:
       run: cat test/Iroiro.lisp | ./lisp
     - name: check instruction
       run: |
-        objdump -d --no-show-raw-insn ./lisp |
-        awk '/^\s*[0-9a-f]+:/ {print $2}' |  grep -E '^(call|j)' |
-        sort | uniq -c | sort -nr
+        objdump -d --no-show-raw-insn ./lisp \
+        | awk '/^\s*[0-9a-f]+:/ {print $2}' |  grep -E '^(call|j)' \
+        | sort | uniq -c | sort -nr
