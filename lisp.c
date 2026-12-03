@@ -471,23 +471,31 @@ rj_word_t k_eval_args(rj_word_t arg_val, rj_word_t cont_w) {
     rj_cont_t* k = RJ_AS(rj_cont_t*, cont_w);
     frame_data_t fd = pop_frame(&k);
 
-    cell_t* fn_and_evaled = fd.data1;
-    cell_t* fn     = car(fn_and_evaled);
-    cell_t* evaled = cons(val, cdr(fn_and_evaled));
-    cell_t* rem    = fd.data2;
+    /* state の構造: (fn . (head . tail)) または初期状態 (fn . nil) */
+    cell_t* state     = fd.data1;
+    cell_t* fn        = car(state);
+    cell_t* head_tail = cdr(state);
+    cell_t* rem       = fd.data2;
+    cell_t* node      = cons(val, NIL);
+    cell_t* args_head;
+
+    if (head_tail == NIL) {
+        args_head = node;
+        head_tail = cons(node, node);
+        state->as.pair.cdr = head_tail;
+    } else {
+        args_head = car(head_tail);
+        cell_t* tail = cdr(head_tail);
+        tail->as.pair.cdr = node;
+        head_tail->as.pair.cdr = node;
+    }
 
     if (rem != NIL) {
-        rj_cont_t* next_k = push_frame(k_eval_args, k, cons(fn, evaled), cdr(rem), fd.env);
+        rj_cont_t* next_k = push_frame(k_eval_args, k, state, cdr(rem), fd.env);
         JUMP_EVAL(car(rem), fd.env, next_k);
     }
 
-    cell_t* args = NIL;
-    while (evaled != NIL) {
-        args = cons(car(evaled), args);
-        evaled = cdr(evaled);
-    }
-
-    JUMP_APPLY(fn, args, k);
+    JUMP_APPLY(fn, args_head, k);
 }
 
 rj_word_t lisp_apply(rj_word_t arg1, rj_word_t arg2) {
