@@ -61,7 +61,7 @@ static size_t   g_foffset = 0;
 #define EVAC_CELLS MAX_CELLS
 static cell_t g_evac[EVAC_CELLS];
 static size_t g_evac_ptr = 0;
-static size_t g_gc_threshold = 4096;
+static size_t g_gc_threshold = 32768;
 
 static cell_t* NIL;
 static cell_t* T_SYM;
