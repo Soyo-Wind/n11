@@ -20,7 +20,6 @@ jobs:
       run: gcc lisp.c -o lisp -Wall -Wextra -O2 -march=native -std=c11 -DRJ_ENABLE_MUSTTAIL
     - name: run
       run: cat test/Iroiro.lisp | ./lisp
-    - name: check call
-      run: objdump -d --no-show-raw-insn ./lisp | grep -E '^\s*[0-9a-f]+:\s+call' | wc -l
-    - name: check jmp
-      run: objdump -d --no-show-raw-insn ./lisp | grep -E '^\s*[0-9a-f]+:\s+jmp' | wc -l
+    - name: check instruction
+      run: objdump -d --no-show-raw-insn ./lisp | awk '/^\s*[0-9a-f]+:/ {print $2}' grep -E '^(call|j)' | sort | uniq -c | sort -nr
+
