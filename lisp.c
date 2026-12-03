@@ -410,6 +410,9 @@ rj_word_t lisp_eval(rj_word_t arg1, rj_word_t arg2) {
     cell_t* env     = ctx->env;
     rj_cont_t* k    = ctx->cont;
 
+    if ((g_cell_ptr - g_eval_base) > g_gc_threshold) {
+        collect_garbage(k, &e, &env);
+    }
     if (e == NIL || e == T_SYM || e->type == CELL_INT || e->type == CELL_LAMBDA) {
         RETURN_VAL(e, k);
     }
@@ -510,8 +513,20 @@ rj_word_t lisp_apply(rj_word_t arg1, rj_word_t arg2) {
         cell_t* a1 = car(args);
         cell_t* a2 = car(cdr(args));
 
-        if (strcmp(s, "car") == 0)  RETURN_VAL(car(a1), k);
-        if (strcmp(s, "cdr") == 0)  RETURN_VAL(cdr(a1), k);
+        if (strcmp(s, "car") == 0) {
+            if (a1 != NIL && a1->type != CELL_CONS) {
+                fprintf(stderr, "Type error: 'car' expects a list or nil\n");
+                exit(1);
+            }
+            RETURN_VAL(car(a1), k);
+        }
+        if (strcmp(s, "cdr") == 0) {
+            if (a1 != NIL && a1->type != CELL_CONS) {
+                fprintf(stderr, "Type error: 'cdr' expects a list or nil\n");
+                exit(1);
+            }
+            RETURN_VAL(cdr(a1), k);
+        }
         if (strcmp(s, "cons") == 0) RETURN_VAL(cons(a1, a2), k);
         if (strcmp(s, "atom") == 0) RETURN_VAL((a1->type != CELL_CONS) ? T_SYM : NIL, k);
         if (strcmp(s, "eq") == 0) {
@@ -534,10 +549,6 @@ rj_word_t lisp_apply(rj_word_t arg1, rj_word_t arg2) {
     }
 
     if (fn->type == CELL_LAMBDA) {
-        if ((g_cell_ptr - g_eval_base) > g_gc_threshold) {
-            collect_garbage(k, &fn, &args);
-        }
-
         cell_t* new_env = env_bind(fn->as.lam.params, args, fn->as.lam.env);
         JUMP_EVAL(fn->as.lam.body, new_env, k);
     }
