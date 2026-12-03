@@ -178,6 +178,7 @@ struct rj_pingpong {
 static inline void
 rj_pingpong_init(rj_pingpong_t* a)
 {
+    if(!a) return;
     a->offset = 0;
     a->current = 0;
 }
@@ -269,6 +270,10 @@ rj_pingpong_reset(rj_pingpong_t* a)
 - Jump and swap.
  *
 - The previous buffer is preserved for one generation.
+ * IMPORTANT:
+ * - `next_arg1` is evaluated BEFORE `rj_pingpong_swap` runs.
+ * - Allocate and populate the context in the active buffer first,
+ *   then pass the resulting pointer as `next_arg1`.
  */
 
 #define RJ_JUMP_WIPE(target, next_arg1, arena_ptr)              \
@@ -369,6 +374,7 @@ rj_cont_push(
 - Strict LIFO pop.
  *
 - Invalid or non-top frame returns NULL.
+ * In debug builds (without NDEBUG), invalidates popped frame metadata.
  */
 
 static inline rj_cont_t*
@@ -388,6 +394,10 @@ rj_cont_pop(rj_stack_t* s, rj_cont_t* c)
         return NULL;
 
     s->offset -= sizeof(rj_cont_t);
+#ifndef NDEBUG
+    top->next_fn = NULL;
+    top->data = 0;
+#endif
 
     return c->prev;
 }
@@ -542,6 +552,8 @@ rj_sched_pop(rj_sched_t* s, rj_task_t* out)
 - Run one task.
  *
 - Empty queue returns accumulator.
+ * Note: Uses a regular call. To execute via tail-call when supported,
+ * prefer `RJ_SCHED_RUN(sched_ptr)` inside a continuation function.
  */
 
 static inline rj_word_t
@@ -549,7 +561,7 @@ rj_sched_run(rj_sched_t* s)
 {
     rj_task_t task;
 
-    if (!rj_sched_pop(s, &task))
+    if (!rj_sched_pop(s, &task) || !task.fn)
         return s ? s->accumulator : 0;
 
     s->switches++;
@@ -559,6 +571,23 @@ rj_sched_run(rj_sched_t* s)
         task.arg2
     );
 }
+
+#define RJ_SCHED_RUN(sched_ptr)                                   \
+    do {                                                          \
+        rj_sched_t* _rj_s = (sched_ptr);                          \
+        rj_task_t _rj_task;                                       \
+                                                                  \
+        if (!rj_sched_pop(_rj_s, &_rj_task) || !_rj_task.fn) {    \
+            return _rj_s ? _rj_s->accumulator : 0;                \
+        }                                                         \
+                                                                  \
+        _rj_s->switches++;                                        \
+                                                                  \
+        RJ_MUSTTAIL return _rj_task.fn(                           \
+            _rj_task.arg1,                                        \
+            _rj_task.arg2                                         \
+        );                                                        \
+    } while (0)
 
 /*
 - Yield to the next queued task.
@@ -582,6 +611,10 @@ rj_sched_run(rj_sched_t* s)
                                                                   \
         _rj_s->head++;                                            \
         _rj_s->switches++;                                        \
+        if (!_rj_next.fn) {                                       \
+            return _rj_s->accumulator;                            \
+        }                                                         \
+                                                                  \
                                                                   \
         RJ_MUSTTAIL return _rj_next.fn(                           \
             _rj_next.arg1,                                        \
