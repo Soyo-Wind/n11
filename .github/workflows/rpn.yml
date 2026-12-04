@@ -1,0 +1,31 @@
+name: RPN Test
+
+on:
+  push:
+    branches:
+      - dev
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  rpn:
+    permissions: read-all
+    runs-on: ubuntu-slim
+    steps:
+    - uses: actions/checkout@v6
+    - name: build
+      run: |
+        gcc rpn.c -o rpn -std=c11 \
+        -Wall -Wextra \
+        -O2 -march=native -DRJ_ENABLE_MUSTTAIL
+    - name: test
+      run: |
+        echo "-> '3 4 + 2 * 7 -'"
+        echo "(expect 7)"
+        echo "3 4 + 2 * 7 -" | ./rpn
+    - name: check instruction
+      run: |
+        objdump -d --no-show-raw-insn ./rpn \
+        | awk '/^[[:space:]]*[0-9a-f]+:/ && $2 ~ /^(call|j)/ {count[$2]++} END {for (k in count) print count[k], k}' \
+        | sort -nr
