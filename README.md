@@ -1,6 +1,7 @@
 n11 - unstable
 
 [![Lisp Test](https://github.com/Soyo-Wind/n11/actions/workflows/lisp.yml/badge.svg)](https://github.com/Soyo-Wind/n11/actions/workflows/lisp.yml)
+[![RPN Test](https://github.com/Soyo-Wind/n11/actions/workflows/rpn.yml/badge.svg)](https://github.com/Soyo-Wind/n11/actions/workflows/rpn.yml)
 [![CodeQL Advanced](https://github.com/Soyo-Wind/n11/actions/workflows/codeql.yml/badge.svg)](https://github.com/Soyo-Wind/n11/actions/workflows/codeql.yml)
 [![GitHub Advanced Security](https://github.com/Soyo-Wind/n11/actions/workflows/agents/github-advanced-security/badge.svg)](https://github.com/Soyo-Wind/n11/actions/workflows/agents/github-advanced-security)
 
