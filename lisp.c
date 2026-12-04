@@ -61,7 +61,8 @@ static size_t   g_foffset = 0;
 #define EVAC_CELLS MAX_CELLS
 static cell_t g_evac[EVAC_CELLS];
 static size_t g_evac_ptr = 0;
-static size_t g_gc_threshold = 4096;
+#define GC_STEP_THRESHOLD 32768
+static size_t g_gc_threshold = GC_STEP_THRESHOLD;
 
 static cell_t* NIL;
 static cell_t* T_SYM;
@@ -217,7 +218,8 @@ static void collect_garbage(rj_cont_t* k, cell_t** fn_root, cell_t** args_root) 
 
     size_t count = g_evac_ptr;
     g_cell_ptr = g_eval_base; /* ヒープを一気に巻き戻す */
-    g_gc_threshold = (count + 4096 < MAX_CELLS - g_eval_base) ? (count + 4096) : (MAX_CELLS - g_eval_base);
+    size_t next_thresh = count + GC_STEP_THRESHOLD;
+    g_gc_threshold = (next_thresh < MAX_CELLS - g_eval_base) ? next_thresh : (MAX_CELLS - g_eval_base);
     if (count == 0) return;
 
     ptrdiff_t delta = &g_cells[g_eval_base] - &g_evac[0];
@@ -594,7 +596,6 @@ static cell_t* run_lisp(const char* code) {
 
     /* パース完了時点をウォーターマークとして記録（プログラムコード自体は保護） */
     g_eval_base = g_cell_ptr;
-    g_gc_threshold = 4096;
 
     rj_pingpong_reset(&g_pp);
     rj_cont_t* halt_k = rj_cont_push(&g_kstack, k_halt, NULL, 0);
